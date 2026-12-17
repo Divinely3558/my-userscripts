@@ -1,6 +1,7 @@
-# 仓库白名单：只收录各版本 .user.js，其余文件一律不上传
+# 仓库白名单：只收录各版本 .user.js 与仓库说明 README.md，其余文件一律不上传
 *
 !.gitignore
+!README.md
 !*/
 !*.user.js
 
