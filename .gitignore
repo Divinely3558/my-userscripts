@@ -1,9 +1,13 @@
-# 仓库白名单：只收录各版本 .user.js 与仓库说明 README.md，其余文件一律不上传
+# 仓库白名单：脚本 *.user.js + 基础项目文件，其余一律不上传
 *
 !.gitignore
-!README.md
+!.gitattributes
+!README*.md
+!LICENSE*
+
+# 目录与脚本
 !*/
 !*.user.js
 
-# 归档与素材目录整体排除（放在最后，覆盖上面的 .user.js 白名单）
+# 素材 / 归档目录整体排除（放在最后，覆盖上面的白名单）
 _非脚本文件/
