@@ -1,8 +1,13 @@
 // ==UserScript==
 // @name         搜索优化
 // @namespace    jason.search.clean
-// @version      4.3.14
-// @description  结果卡片化精修、版式居中与移动端适配、三套主题可切换、全局细节美化
+// @version      4.3.15
+// @description  搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；仅在本地记住主题选择，不联网、不收集数据
+// @tag          搜索
+// @tag          界面美化
+// @tag          样式调整
+// @tag          主题
+// @tag          移动端
 // @author       jason
 // @license      MIT
 // @homepageURL  https://gitee.com/Portly6152/my-userscripts
