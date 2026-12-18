@@ -4,7 +4,7 @@
 
 合并之后是**一个脚本覆盖三条搜索站线**，按站点与设备自动分支处理，不再需要分别维护多份。
 
-- 最新版本：`4.2.4`
+- 最新版本：`4.3.14`
 - 运行环境：脚本猫 / Tampermonkey / Violentmonkey
 - 许可：MIT
 
@@ -21,7 +21,7 @@
 
 1. 先装一个脚本管理器：脚本猫、Tampermonkey 或 Violentmonkey
 2. 打开本仓库 `search-clean/` 下最新版本的 `search-clean_<版本号>.user.js`，点「原始数据 / Raw」，管理器会接管安装
-3. 想自动检查更新，用 Raw 链接安装（而不是保存到本地再拖进去）：以后每次发新版本号，管理器能直接检出
+3. 脚本头部已声明 `@downloadURL` / `@updateURL`（成对生效，指向不带版本号的固定 Raw 链接），装任意一版后管理器都能自行检出后续更新
 
 脚本只申请两项权限：`GM_getValue`、`GM_setValue`，用途仅限记住主题选择；`@run-at document-start`、`@noframes`，不注入其他页面，不收集任何数据。
 
@@ -35,10 +35,8 @@
 
 ```
 search-clean/
-  search-clean_4.2.4.user.js    最新版本
-  search-clean_4.2.0.user.js
-  search-clean_4.1.0.user.js
-  search-clean_4.0.0.user.js
+  search-clean_4.3.14.user.js   最新版本
+  search-clean_4.3.13.user.js   历史版本快照（4.0.0 起逐版保留）
   search-clean.user.js          当前版本副本（不带版本号，方便固定 Raw 链接）
 ```
 
@@ -50,6 +48,8 @@ search-clean/
 | 4.1.0 | 结构重构：合并重复样式规则、精简分支判断，代码量降到 45.6 KB，行为不变 |
 | 4.2.0 | 展开 / 收起按钮改为贴卡片右下角、与内边距对齐，去掉满宽白底横条 |
 | 4.2.1 – 4.2.4 | 搜索建议面板统一成主题卡片样式并与相关搜索配色对齐；修复建议项点击不跳转（面板失焦被误收起） |
+| 4.2.5 – 4.3.13 | 逐版样式与文案微调，未单独记录说明，详见各版本快照 |
+| 4.3.14 | 头部元数据合规：补 `@downloadURL` / `@updateURL`（成对生效，自动更新走固定 Raw 链接）、`@homepageURL` / `@supportURL`；版本号按语义化版本 2.0.0 维护，运行行为不变 |
 
 合并前的两条旧版本线（3.5.x、1.2.x）已归档，不再进仓库，需要回溯历史可查提交记录。
 
