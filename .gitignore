@@ -9,6 +9,9 @@
 !*/
 !*.user.js
 
+# 脚本图标（@icon 外链指向仓库内的固定 raw 地址）
+!*/icon.png
+
 # 内部规则文件，仅供本机会话参考，不入库
 RULES.md
 CONVENTIONS.md

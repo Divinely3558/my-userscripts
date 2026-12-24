@@ -40,8 +40,9 @@
 
 ## 文件
 
-- `baidu-search_1.1.13.user.js`：版本快照（与脚本头部 `@version` 一致）
+- `baidu-search_1.1.14.user.js`：版本快照（与脚本头部 `@version` 一致）
 - `baidu-search.user.js`：对外发布副本（不带版本号，固定 Raw 链接）
+- `icon.png`：脚本图标（256×256），由脚本头部 `@icon` 以固定 Raw 链接引用，不内嵌进脚本
 
 ## 安装
 
