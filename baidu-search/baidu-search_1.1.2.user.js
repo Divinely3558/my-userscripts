@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.1
+// @version      1.1.2
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -141,6 +141,7 @@
     "html[data-sx-home] #main-wrapper { width: 100% !important; }",
     "html[data-sx-home] #head { margin-top: -10vh !important; }",
     "html[data-sx-home] body { overflow: hidden !important; }",
+    "html[data-sx-home] { overflow: hidden !important; }",
     "html[data-sx-home] #chat-input-panel { max-height: 250px !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; }",
     "html[data-sx-home] #chat-input-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }"
   ];
@@ -151,10 +152,28 @@
   const TYPING_CSS = [
     `html[data-sx-home][${TYPING_ATTR}] #head { position: static !important; background: transparent !important; border-bottom: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] #ent_sug { display: none !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper { display: flex !important; flex-direction: column !important; align-items: center !important; width: 100% !important; max-width: 660px !important; margin: 0 auto !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] .index-logo-src, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_aging, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_new { display: none !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] #lg { display: block !important; }`
+    `html[data-sx-home][${TYPING_ATTR}] #lg { display: block !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] #u, html[data-sx-home][${TYPING_ATTR}] .toindex { display: none !important; }`,
+    // 量到的是外边尺寸，钉住时统一按 border-box 算，避免内边距把盒子撑大
+    `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { box-sizing: border-box !important; }`,
+    // 联想面板改成浮层：绝对定位脱离文档流，长得再高也撑不动上方的 logo 和搜索框
+    `html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { position: relative !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] #ci-panel { position: absolute !important; top: 100% !important; left: 0 !important; right: 0 !important; margin: 8px 0 0 0 !important; padding: 4px 0 !important; background: #ffffff !important; border: 1px solid #e7e9ef !important; border-radius: 16px !important; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12) !important; max-height: 60vh !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; z-index: 30 !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] #ci-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] .ci-panel-bottom { border-radius: 0 0 16px 16px !important; }`
   ].join("\n");
+  // 百度切成预检索态时会同时改好几处盒子尺寸（.s_form 被压成一行高、#lg 高度缩水、
+  // 输入框变窄），单靠 CSS 猜不准，这里在还没输入前量一次主页的真实几何，输入时按原值钉住
+  const PIN_SEL = {
+    ".s_form": ["height", "width"],
+    "#head_wrapper": ["height"],
+    "#lg": ["height"],
+    ".s_form_wrapper": ["width", "height"],
+    ".ci-wrapper": ["height", "width"],
+    '[class*="chat-input-next-wrapper"]': ["margin"]
+  };
+  let homeMetrics = null;
   const HOME_CSS = [
     "html[data-sx-home], html[data-sx-home] body { background: #ffffff !important; background-image: none !important; }",
     HOME_HIDE.map((s) => `html[data-sx-home] ${s} { display: none !important; }`).join("\n"),
@@ -616,16 +635,110 @@
 
   // 预检索态：#ent_sug（「请按回车键发起检索」）一出现就挂 data-sx-typing，
   // 让 TYPING_CSS 接着把居中版式撑住；输入清空、栏位消失后摘掉
+  function captureHomeMetrics() {
+    if (!homeMode) return;
+    if (document.documentElement.getAttribute(TYPING_ATTR)) return;
+    const metrics = {};
+    Object.keys(PIN_SEL).forEach(function (selector) {
+      const node = document.querySelector(selector);
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      const cs = getComputedStyle(node);
+      metrics[selector] = {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        top: Math.round(rect.top),
+        margin: cs.margin,
+        pad: {
+          top: Math.round(parseFloat(cs.paddingTop) || 0),
+          right: Math.round(parseFloat(cs.paddingRight) || 0),
+          bottom: Math.round(parseFloat(cs.paddingBottom) || 0),
+          left: Math.round(parseFloat(cs.paddingLeft) || 0)
+        }
+      };
+    });
+    if (Object.keys(metrics).length) homeMetrics = metrics;
+  }
+
+  function applyHomeMetrics(on) {
+    Object.keys(PIN_SEL).forEach(function (selector) {
+      const node = document.querySelector(selector);
+      if (!node) return;
+      PIN_SEL[selector].forEach(function (prop) {
+        if (on && homeMetrics && homeMetrics[selector]) {
+          if (prop === "margin") {
+            node.style.setProperty("margin", homeMetrics[selector].margin, "important");
+            return;
+          }
+          const value = prop === "width" ? homeMetrics[selector].width : homeMetrics[selector].height;
+          if (value > 0) node.style.setProperty(prop, value + "px", "important");
+          else node.style.removeProperty(prop);
+        } else {
+          node.style.removeProperty(prop);
+        }
+      });
+      // 百度会给 .s_form 补内边距，把里面那层整体挤偏，按输入前的值钉回去
+      if (on && homeMetrics && homeMetrics[selector] && homeMetrics[selector].pad) {
+        const pad = homeMetrics[selector].pad;
+        node.style.setProperty("padding", pad.top + "px " + pad.right + "px " + pad.bottom + "px " + pad.left + "px", "important");
+      } else {
+        node.style.removeProperty("padding");
+      }
+    });
+    // 百度切态后 #head 的剩余内容高度会变，居中算出来的位置会整体下移，这里按输入前的实际位置补回来
+    const wrapper = document.querySelector("#head_wrapper");
+    if (wrapper) {
+      if (on && homeMetrics && homeMetrics["#head_wrapper"]) {
+        wrapper.style.removeProperty("transform");
+        const delta = Math.round(homeMetrics["#head_wrapper"].top - wrapper.getBoundingClientRect().top);
+        if (delta !== 0) wrapper.style.setProperty("transform", "translateY(" + delta + "px)", "important");
+      } else {
+        wrapper.style.removeProperty("transform");
+      }
+    }
+    // 浮层高度按视口剩余空间收，避免联想词多时被浏览器底边截断
+    const panel = document.getElementById("ci-panel");
+    if (panel) {
+      if (on) {
+        const top = panel.getBoundingClientRect().top;
+        const limit = Math.max(180, Math.round(window.innerHeight - top - 24));
+        panel.style.setProperty("max-height", limit + "px", "important");
+      } else {
+        panel.style.removeProperty("max-height");
+      }
+    }
+  }
+
+  let pinWatchTimer = null;
+
+  function startPinWatch() {
+    stopPinWatch();
+    // 百度会在每次输入后重写 .s_form 的内联高度，这里盯着改回去
+    pinWatchTimer = setInterval(function () {
+      if (!document.documentElement.getAttribute(TYPING_ATTR)) { stopPinWatch(); return; }
+      applyHomeMetrics(true);
+    }, 150);
+  }
+
+  function stopPinWatch() {
+    if (pinWatchTimer) { clearInterval(pinWatchTimer); pinWatchTimer = null; }
+  }
+
   function syncTypingState() {
     if (!document.documentElement) return;
     if (homeMode && document.getElementById("ent_sug")) {
       if (document.documentElement.getAttribute(TYPING_ATTR) !== "1") {
         document.documentElement.setAttribute(TYPING_ATTR, "1");
+        applyHomeMetrics(true);
+        startPinWatch();
       }
       return;
     }
     if (document.documentElement.getAttribute(TYPING_ATTR)) {
       document.documentElement.removeAttribute(TYPING_ATTR);
+      stopPinWatch();
+      applyHomeMetrics(false);
+      captureHomeMetrics();
     }
   }
 
@@ -734,4 +847,9 @@
   setTimeout(refreshPageExtras, 800);
   setTimeout(refreshPageExtras, 2000);
   setTimeout(refreshPageExtras, 4000);
+  // 输入前先记住主页的真实几何，供预检索态把版式钉回去
+  [300, 1200, 2600].forEach(function (delay) { setTimeout(captureHomeMetrics, delay); });
+  window.addEventListener("resize", function () {
+    if (!document.documentElement.getAttribute(TYPING_ATTR)) captureHomeMetrics();
+  }, { passive: true });
 })();
