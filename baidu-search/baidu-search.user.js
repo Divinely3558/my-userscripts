@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.7
+// @version      1.1.8
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -678,6 +678,7 @@
         height: Math.round(rect.height),
         top: Math.round(rect.top),
         margin: cs.margin,
+        radius: cs.borderRadius,
         pad: {
           top: Math.round(parseFloat(cs.paddingTop) || 0),
           right: Math.round(parseFloat(cs.paddingRight) || 0),
@@ -730,9 +731,27 @@
       } else {
         node.style.removeProperty("padding");
       }
+      // 输入态「百度一下」按钮的圆角会被改小（15px → 12px），一并钉回输入前的值
+      if (on && homeMetrics && homeMetrics[selector] && homeMetrics[selector].radius) {
+        node.style.setProperty("border-radius", homeMetrics[selector].radius, "important");
+      } else {
+        node.style.removeProperty("border-radius");
+      }
     });
     // 输入态的版式对齐：把大 logo 块和搜索卡片按输入前的视口坐标整块固定住，
     // 卡片里多出联想列表时只有卡片自身往下长高，页面其它元素一律不动
+    // 卡片外面还套着一层 .one-line-input（比卡片宽 36px 的浮层），输入态会被撑出来把右边缘顶出去，
+    // 一并按卡片宽度收回来
+    const overlay = document.querySelector(".one-line-input");
+    if (overlay) {
+      if (on && homeMetrics && homeMetrics[".ci-wrapper"]) {
+        overlay.style.setProperty("width", homeMetrics[".ci-wrapper"].width + "px", "important");
+        overlay.style.setProperty("max-width", homeMetrics[".ci-wrapper"].width + "px", "important");
+      } else {
+        overlay.style.removeProperty("width");
+        overlay.style.removeProperty("max-width");
+      }
+    }
     const pin = on && homeMetrics && homeMetrics.pin ? homeMetrics.pin : null;
     [
       ["#head_wrapper", document.querySelector("#head_wrapper"), pin && pin.wrapper]
