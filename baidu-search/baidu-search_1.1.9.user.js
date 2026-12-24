@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.8
+// @version      1.1.9
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -630,19 +630,33 @@
   }
 
   // 首页/结果页上有个入口点了会跳到「百度热搜」搜索页，这里在捕获阶段拦掉，让点击不再跳转
+  // 注意大 logo 是 <img usemap="#mp"> + <map><area href="…wd=百度热搜…">，点击命中 area 而不是 a
   function bindHotSearchGuard() {
     if (document.documentElement.getAttribute("data-sx-hot-bind") === "1") return;
     document.documentElement.setAttribute("data-sx-hot-bind", "1");
     document.addEventListener("click", function (e) {
-      const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
-      if (!link) return;
-      let href = link.getAttribute("href") || "";
+      const node = e.target instanceof Element ? e.target.closest("a[href], area[href]") : null;
+      if (!node) return;
+      let href = node.getAttribute("href") || "";
       try { href = decodeURIComponent(href); } catch (err) { /* 解码失败就用原串 */ }
       if (/wd=百度热搜|igh_logo_pcs|ire_dl_gh_logo/.test(href)) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
     }, true);
+  }
+
+  // 把大 logo 上那张「点了看热搜」的热区图彻底摘掉：去掉 usemap，并清空指向百度热搜的 area 链接
+  function killLogoHotMap() {
+    const img = document.getElementById("s_lg_img");
+    if (img && img.hasAttribute("usemap")) img.removeAttribute("usemap");
+    Array.prototype.forEach.call(document.querySelectorAll("map area"), function (area) {
+      const href = area.getAttribute("href") || "";
+      if (/igh_logo_pcs|ire_dl_gh_logo|%E7%99%BE%E5%BA%A6%E7%83%AD%E6%90%9C/.test(href)) {
+        area.removeAttribute("href");
+        area.removeAttribute("target");
+      }
+    });
   }
 
   // 抢在百度自身的「打开设置面板」逻辑之前接管点击（捕获阶段 + 阻断冒泡）
@@ -905,6 +919,7 @@
   }
 
   function refreshPageExtras() {
+    killLogoHotMap();
     if (IS_HOME_PAGE) {
       // 主页 / 原地结果页之间来回切换时，样式和钩子都要跟着换
       if (homeMode && homeShowsResults()) enterResultsMode();
