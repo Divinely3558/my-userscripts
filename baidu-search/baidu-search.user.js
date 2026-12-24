@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.0
+// @version      1.1.1
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -144,10 +144,22 @@
     "html[data-sx-home] #chat-input-panel { max-height: 250px !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; }",
     "html[data-sx-home] #chat-input-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }"
   ];
+  // 一输入字，百度就把首页切成「预检索」态：#head 变 fixed 顶栏、大 logo 换成小图、
+  // 页面上飘出一句「请按回车键发起检索」。这组规则只在这个状态生效，把栏位退回文档流、
+  // 隐掉提示和重复 logo，让页面仍保持「大 logo + 大搜索框」的居中版式
+  const TYPING_ATTR = "data-sx-typing";
+  const TYPING_CSS = [
+    `html[data-sx-home][${TYPING_ATTR}] #head { position: static !important; background: transparent !important; border-bottom: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] #ent_sug { display: none !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper { display: flex !important; flex-direction: column !important; align-items: center !important; width: 100% !important; max-width: 660px !important; margin: 0 auto !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] .index-logo-src, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_aging, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_new { display: none !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] #lg { display: block !important; }`
+  ].join("\n");
   const HOME_CSS = [
     "html[data-sx-home], html[data-sx-home] body { background: #ffffff !important; background-image: none !important; }",
     HOME_HIDE.map((s) => `html[data-sx-home] ${s} { display: none !important; }`).join("\n"),
     HOME_LAYOUT.join("\n"),
+    TYPING_CSS,
     // 清理历史后先收起联想下拉；点搜索框或输入时由脚本摘掉标记，恢复原生开合
     "html[data-sx-home][data-sx-his-cleared] #ci-panel, html[data-sx-home][data-sx-his-cleared] .ci-panel-bottom, html[data-sx-home][data-sx-his-cleared] .ci-normal-sug-wrapper { display: none !important; }"
   ].join("\n");
@@ -602,18 +614,35 @@
     });
   }
 
+  // 预检索态：#ent_sug（「请按回车键发起检索」）一出现就挂 data-sx-typing，
+  // 让 TYPING_CSS 接着把居中版式撑住；输入清空、栏位消失后摘掉
+  function syncTypingState() {
+    if (!document.documentElement) return;
+    if (homeMode && document.getElementById("ent_sug")) {
+      if (document.documentElement.getAttribute(TYPING_ATTR) !== "1") {
+        document.documentElement.setAttribute(TYPING_ATTR, "1");
+      }
+      return;
+    }
+    if (document.documentElement.getAttribute(TYPING_ATTR)) {
+      document.documentElement.removeAttribute(TYPING_ATTR);
+    }
+  }
+
   // 面板随点击动态插入，观察器里即时改名 / 补入口，避免「关闭历史」一闪而过
   function watchHistoryEntry() {
     if (!document.body) return;
     bindHistoryEntry();
     if (homeMode) renameHistoryEntry();
     else mountResultsHistoryEntry();
+    syncTypingState();
     if (document.body.getAttribute("data-sx-his-watch") === "1") return;
     document.body.setAttribute("data-sx-his-watch", "1");
     new MutationObserver(function () {
-      if (homeMode) renameHistoryEntry();
+      if (homeMode) { renameHistoryEntry(); syncTypingState(); }
       else mountResultsHistoryEntry();
     }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("input", syncTypingState, true);
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -658,6 +687,7 @@
     homeMode = false;
     document.documentElement.removeAttribute("data-sx-home");
     document.documentElement.removeAttribute(HISTORY_CLEARED_ATTR);
+    document.documentElement.removeAttribute(TYPING_ATTR);
     if (!resultsStyled) { applyStyles(RESULTS_CSS); resultsStyled = true; }
   }
 
