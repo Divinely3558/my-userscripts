@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.4
+// @version      1.1.5
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -151,6 +151,9 @@
   const TYPING_ATTR = "data-sx-typing";
   const TYPING_CSS = [
     `html[data-sx-home][${TYPING_ATTR}] #head { position: static !important; background: transparent !important; border-bottom: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`,
+    // 输入态 #head 会被加 transform（哪怕是单位矩阵），那会让里面的 fixed 元素改以它为参照系，
+    // 钉住的位置整体偏移，这里把会生成包含块的属性统统清掉
+    `html[data-sx-home][${TYPING_ATTR}] #head, html[data-sx-home][${TYPING_ATTR}] body { transform: none !important; filter: none !important; perspective: none !important; will-change: auto !important; contain: none !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] #ent_sug { display: none !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] .index-logo-src, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_aging, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_new { display: none !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] #lg { display: block !important; text-align: center !important; }`,
@@ -676,6 +679,17 @@
       const lg = document.querySelector("#lg");
       const img = document.getElementById("s_lg_img");
       if (lg && img) metrics.logoTop = Math.round(img.getBoundingClientRect().top - lg.getBoundingClientRect().top);
+      // 输入前 logo 块和搜索卡片在视口里的绝对位置：输入态直接按这个位置钉住，
+      // 页面其它部分怎么变都不影响它们的相对关系
+      const rectOf = function (node) {
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+      };
+      metrics.pin = {
+        lg: rectOf(lg),
+        wrapper: rectOf(document.querySelector("#head_wrapper"))
+      };
       homeMetrics = metrics;
     }
   }
@@ -705,19 +719,28 @@
         node.style.removeProperty("padding");
       }
     });
-    // 以搜索卡片的顶边为基准平移：联想列表把卡片撑高时，logo 和卡片本身都不往上跑，
-    // 只有卡片底部往下延伸
-    const wrapper = document.querySelector("#head_wrapper");
-    const card = document.querySelector(".ci-wrapper");
-    if (wrapper) {
-      if (on && homeMetrics && homeMetrics[".ci-wrapper"] && card) {
-        wrapper.style.removeProperty("transform");
-        const delta = Math.round(homeMetrics[".ci-wrapper"].top - card.getBoundingClientRect().top);
-        if (delta !== 0) wrapper.style.setProperty("transform", "translateY(" + delta + "px)", "important");
+    // 输入态的版式对齐：把大 logo 块和搜索卡片按输入前的视口坐标整块固定住，
+    // 卡片里多出联想列表时只有卡片自身往下长高，页面其它元素一律不动
+    const pin = on && homeMetrics && homeMetrics.pin ? homeMetrics.pin : null;
+    [
+      ["#head_wrapper", document.querySelector("#head_wrapper"), pin && pin.wrapper]
+    ].forEach(function (item) {
+      const node = item[1];
+      const rect = item[2];
+      if (!node) return;
+      if (rect) {
+        node.style.setProperty("position", "fixed", "important");
+        node.style.setProperty("left", rect.left + "px", "important");
+        node.style.setProperty("top", rect.top + "px", "important");
+        node.style.setProperty("width", rect.width + "px", "important");
+        node.style.setProperty("margin", "0", "important");
+        node.style.setProperty("transform", "none", "important");
       } else {
-        wrapper.style.removeProperty("transform");
+        ["position", "left", "top", "width", "margin", "transform"].forEach(function (prop) {
+          node.style.removeProperty(prop);
+        });
       }
-    }
+    });
     // 大 logo 在输入态被百度改成靠左、并丢掉上方留白，这里按输入前的位置补回
     const logo = document.getElementById("s_lg_img");
     if (logo) {
@@ -884,6 +907,10 @@
   // 结果与页码晚于 load 才渲染，多补几个时间点
   setTimeout(refreshPageExtras, 800);
   setTimeout(refreshPageExtras, 2000);
+  // 主页的几何在干净状态下多量几遍兜底：万一用户一进来就打字、focusin 没赶上，也有值可钉
+  if (homeMode) {
+    [200, 800, 2000, 3500].forEach(function (ms) { setTimeout(captureHomeMetrics, ms); });
+  }
   setTimeout(refreshPageExtras, 4000);
   // 输入前先记住主页的真实几何，供预检索态把版式钉回去
   [300, 1200, 2600].forEach(function (delay) { setTimeout(captureHomeMetrics, delay); });
