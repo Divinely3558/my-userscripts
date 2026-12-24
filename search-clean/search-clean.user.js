@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         搜索优化
 // @namespace    jason.search.clean
-// @version      4.3.17
+// @version      4.3.20
 // @description  搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -205,7 +205,8 @@
       "display: list-item !important;"),
     // 站点 C：头部 logo 与右上菜单隐藏后，搜索表单占宽居中
     px(DM, ["#g-hd-nav", "#head"], "width: 100% !important;"),
-    px(DM, ["#head"], "margin: 16px auto 0 !important;"),
+    // 站点 A：头部贴顶，去掉顶边外边距，避免最上方露出一条空白
+    px(DM, ["#head"], "margin: 0 auto 0 !important;"),
     px(DM, ["#ai-textarea-form.s_form"],
       "display: flex !important; align-items: center !important; gap: 8px !important; width: 100% !important; max-width: 760px !important; margin: 0 auto !important; padding: 0 12px !important; box-sizing: border-box !important;")
   ].join("\n");
@@ -236,7 +237,11 @@
     A: [
       "#s_top_wrap", ".s_top_container", "#s_tab",
       "#s-hotsearch-wrapper", "#chat-input-extension",
-      "#s_side_wrapper", "#bottom_layer"
+      "#s_side_wrapper", "#bottom_layer",
+      // 文心助手推荐气泡（搜索框下方引导卡）
+      "#s_wrap .panel-list", "a[class*=\"guide-container\"]",
+      // 热搜入口菜单与常用卡片（含 manCard 热搜榜单行）
+      "#s_main", "#s_mancard_main", "#s-main-card-wrapper"
     ],
     B: [
       "nav.scope_cont", "#id_container", "#est_switch",
@@ -880,9 +885,18 @@
     span.textContent = "必应";
   }
 
+  // 清空首页搜索框里由原生填充的推荐关键词占位文案（只清空 placeholder，不影响输入）
+  function clearHomePlaceholder() {
+    if (!IS_HOME_PAGE || ENGINE !== "A") return;
+    const inputs = document.querySelectorAll("#chat-textarea, #kw, #ai-textarea, textarea.ci-textarea");
+    inputs.forEach((el) => {
+      if (el.getAttribute("placeholder")) el.setAttribute("placeholder", "");
+    });
+  }
+
   function refreshPageExtras() {
     // 主页不绑定结果页事件（榜单裁剪 / 页码 / 建议面板等），仅渲染主题按钮
-    if (IS_HOME_PAGE) { decorateHomeButton(); decorateHomeLogo(); renderSwitcher(); return; }
+    if (IS_HOME_PAGE) { clearHomePlaceholder(); decorateHomeButton(); decorateHomeLogo(); renderSwitcher(); watchBody(); return; }
     hideRelatedBoards();
     restylePager();
     if (ENGINE === "A") {
