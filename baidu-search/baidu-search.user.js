@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.3
+// @version      1.1.4
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -159,21 +159,16 @@
     // 窄窗口下百度会在右上角补一排「百度首页 / 设置 / 登录」，主页态是隐藏的，这里同步隐藏
     `html[data-sx-home][${TYPING_ATTR}] #u, html[data-sx-home][${TYPING_ATTR}] .toindex, html[data-sx-home][${TYPING_ATTR}] #s_top_wrap, html[data-sx-home][${TYPING_ATTR}] [class*="s-top-"] { display: none !important; }`,
     // 量到的是外边尺寸，钉住时统一按 border-box 算，避免内边距把盒子撑大
-    `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { box-sizing: border-box !important; }`,
-    // 联想面板改成浮层：绝对定位脱离文档流，长得再高也撑不动上方的 logo 和搜索框
-    `html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { position: relative !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] #ci-panel { position: absolute !important; top: 100% !important; left: 0 !important; right: 0 !important; margin: 8px 0 0 0 !important; padding: 4px 0 !important; background: #ffffff !important; border: 1px solid #e7e9ef !important; border-radius: 16px !important; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12) !important; max-height: 60vh !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; z-index: 30 !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] #ci-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] .ci-panel-bottom { border-radius: 0 0 16px 16px !important; }`
+    `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { box-sizing: border-box !important; }`
   ].join("\n");
   // 百度切成预检索态时会同时改好几处盒子尺寸（.s_form 被压成一行高、#lg 高度缩水、
-  // 输入框变窄），单靠 CSS 猜不准，这里在还没输入前量一次主页的真实几何，输入时按原值钉住
+  // 输入框变窄），单靠 CSS 猜不准，这里在还没输入前量一次主页的真实几何，输入时按原值钉住。
+  // 注意：卡片（.ci-wrapper）只钉宽度，高度留给联想列表自然撑开，纵向位置靠平移补偿钉住
   const PIN_SEL = {
-    ".s_form": ["height", "width"],
-    "#head_wrapper": ["height"],
+    ".s_form": ["width"],
     "#lg": ["height"],
-    ".s_form_wrapper": ["width", "height"],
-    ".ci-wrapper": ["height", "width"],
+    ".s_form_wrapper": ["width"],
+    ".ci-wrapper": ["width"],
     '[class*="chat-input-next-wrapper"]': ["margin"]
   };
   let homeMetrics = null;
@@ -619,6 +614,22 @@
     }
   }
 
+  // 首页/结果页上有个入口点了会跳到「百度热搜」搜索页，这里在捕获阶段拦掉，让点击不再跳转
+  function bindHotSearchGuard() {
+    if (document.documentElement.getAttribute("data-sx-hot-bind") === "1") return;
+    document.documentElement.setAttribute("data-sx-hot-bind", "1");
+    document.addEventListener("click", function (e) {
+      const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!link) return;
+      let href = link.getAttribute("href") || "";
+      try { href = decodeURIComponent(href); } catch (err) { /* 解码失败就用原串 */ }
+      if (/wd=百度热搜|igh_logo_pcs|ire_dl_gh_logo/.test(href)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+  }
+
   // 抢在百度自身的「打开设置面板」逻辑之前接管点击（捕获阶段 + 阻断冒泡）
   function bindHistoryEntry() {
     if (document.documentElement.getAttribute("data-sx-his-bind") === "1") return;
@@ -694,12 +705,14 @@
         node.style.removeProperty("padding");
       }
     });
-    // 百度切态后 #head 的剩余内容高度会变，居中算出来的位置会整体下移，这里按输入前的实际位置补回来
+    // 以搜索卡片的顶边为基准平移：联想列表把卡片撑高时，logo 和卡片本身都不往上跑，
+    // 只有卡片底部往下延伸
     const wrapper = document.querySelector("#head_wrapper");
+    const card = document.querySelector(".ci-wrapper");
     if (wrapper) {
-      if (on && homeMetrics && homeMetrics["#head_wrapper"]) {
+      if (on && homeMetrics && homeMetrics[".ci-wrapper"] && card) {
         wrapper.style.removeProperty("transform");
-        const delta = Math.round(homeMetrics["#head_wrapper"].top - wrapper.getBoundingClientRect().top);
+        const delta = Math.round(homeMetrics[".ci-wrapper"].top - card.getBoundingClientRect().top);
         if (delta !== 0) wrapper.style.setProperty("transform", "translateY(" + delta + "px)", "important");
       } else {
         wrapper.style.removeProperty("transform");
@@ -714,15 +727,17 @@
         logo.style.removeProperty("top");
       }
     }
-    // 浮层高度按视口剩余空间收，避免联想词多时被浏览器底边截断
+    // 联想列表变长时只让卡片内部滚动，别把整张卡片顶出屏幕
     const panel = document.getElementById("ci-panel");
     if (panel) {
       if (on) {
         const top = panel.getBoundingClientRect().top;
-        const limit = Math.max(180, Math.round(window.innerHeight - top - 24));
+        const limit = Math.max(140, Math.round(window.innerHeight - top - 40));
         panel.style.setProperty("max-height", limit + "px", "important");
+        panel.style.setProperty("overflow-y", "auto", "important");
       } else {
         panel.style.removeProperty("max-height");
+        panel.style.removeProperty("overflow-y");
       }
     }
   }
@@ -853,6 +868,7 @@
 
   applyStyles();
   applyTheme();
+  bindHotSearchGuard();
   refreshPageExtras();
   // 首次进入时页面可能整段重建，重建后再补一次
   document.addEventListener("DOMContentLoaded", function () {
