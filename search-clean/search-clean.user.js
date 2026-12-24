@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         搜索优化
 // @namespace    jason.search.clean
-// @version      4.3.20
+// @version      4.3.21
 // @description  搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -44,19 +44,18 @@
   }
   const ENGINE = detectEngine();
 
+  // 主页判定：三站根路径视为主页（结果页 /s、/search 等路径不算主页）。
+  // 首页完全保持原生：脚本不注入任何样式、主题属性或交互，直接退出。
+  const IS_HOME_PAGE = ENGINE !== "default" &&
+    /^\/(index\.(html|htm))?$/i.test(location.pathname);
+  if (IS_HOME_PAGE) return;
+
   // 移动端判定：先看移动站域名，再叠加移动 UA 兜底，避免重定向到桌面域名后漏判
   const IS_MOBILE =
     /(^|\.)m\.(baidu|bing|so)\.com$/.test(location.hostname) ||
     /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(navigator.userAgent);
   if (IS_MOBILE && document.documentElement) {
     document.documentElement.setAttribute("data-sx-mobile", "1");
-  }
-
-  // 主页判定：三站根路径视为主页（结果页 /s、/search 等路径不算主页），主页走精简规则
-  const IS_HOME_PAGE = ENGINE !== "default" &&
-    /^\/(index\.(html|htm))?$/i.test(location.pathname);
-  if (IS_HOME_PAGE && document.documentElement) {
-    document.documentElement.setAttribute("data-sx-home", "1");
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -227,89 +226,6 @@
     px(DM, ["#content_left > div", "#b_results > li.b_algo", "ul.result > li.res-list"], "padding: 15px 16px !important; margin-bottom: 12px !important;"),
     px(DM, ["#content_left", "#b_results"], "font-size: 14px !important;"),
     "}"
-  ].join("\n");
-
-  // ─────────────────────────────────────────────────────────────────────
-  // 主页精简：三站根路径只保留 logo 与搜索框，隐藏导航 / 热点 / 卡片 / 页脚，白底
-  // 选择器均带 data-sx-home 作用域，结果页无此标记，不影响结果页版式
-  // ─────────────────────────────────────────────────────────────────────
-  const HOME_HIDE = {
-    A: [
-      "#s_top_wrap", ".s_top_container", "#s_tab",
-      "#s-hotsearch-wrapper", "#chat-input-extension",
-      "#s_side_wrapper", "#bottom_layer",
-      // 文心助手推荐气泡（搜索框下方引导卡）
-      "#s_wrap .panel-list", "a[class*=\"guide-container\"]",
-      // 热搜入口菜单与常用卡片（含 manCard 热搜榜单行）
-      "#s_main", "#s_mancard_main", "#s-main-card-wrapper"
-    ],
-    B: [
-      "nav.scope_cont", "#id_container", "#est_switch",
-      "#tobPrompt.new", "#sb_feedback_floating",
-      ".hp_media_container", ".shaders", ".hp_top_cover_container",
-      "#vert_iotd", "#vert_images", "#vert_otd", "#vs_default",
-      ".moduleCont", ".bottom_row.widget"
-    ],
-    C: [
-      "#header", "#search_ai_greeting", ".search-ai__mode-panels",
-      ".search-ai__mode-switch",
-      "#search-ai-cards-root", "#footer"
-    ],
-    default: []
-  };
-  const HOME_LAYOUT = {
-    A: [
-      "html[data-sx-home] #head { min-height: 100vh !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; }",
-      "html[data-sx-home] #head_wrapper { display: flex !important; flex-direction: column !important; align-items: center !important; width: 100% !important; max-width: 760px !important; }",
-      "html[data-sx-home] #lg { margin: 0 auto 22px !important; }",
-      "html[data-sx-home] #main-wrapper { width: 100% !important; }",
-      "html[data-sx-home] #head { margin-top: -10vh !important; }",
-      "html[data-sx-home] body { overflow: hidden !important; }",
-      "html[data-sx-home] #chat-input-panel { max-height: 250px !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; }",
-      "html[data-sx-home] #chat-input-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }"
-    ],
-    B: [
-      "html[data-sx-home] body { min-height: 100vh !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; }",
-      "html[data-sx-home] .hp_body_ssrshell, html[data-sx-home] #hp_app, html[data-sx-home] .hp_body, html[data-sx-home] .hp_cont { min-height: 0 !important; height: auto !important; }",
-      "html[data-sx-home] #hdr { position: relative !important; top: auto !important; display: block !important; margin: 0 0 40px !important; }",
-      "html[data-sx-home] #hdr .head_cont { margin: 0 !important; display: flex !important; justify-content: center !important; width: 100% !important; }",
-      "html[data-sx-home] .logo_cont { display: inline-flex !important; align-items: center !important; gap: 16px !important; width: auto !important; height: auto !important; }",
-      "html[data-sx-home] .logo_cont .logo { position: static !important; width: 56px !important; height: 56px !important; }",
-      "html[data-sx-home] .sx-brand-name { font-size: 36px !important; font-weight: 700 !important; color: #1a1a1a !important; letter-spacing: .04em !important; line-height: 1 !important; }",
-      "html[data-sx-home] .sbox_cn { position: relative !important; top: auto !important; }",
-      "html[data-sx-home] #hp_app, html[data-sx-home] .hp_body_ssrshell { width: 100% !important; }",
-      "html[data-sx-home] #sb_form { width: 100% !important; max-width: min(820px, 88vw) !important; height: 64px !important; border: 1.5px solid transparent !important; border-radius: 22px !important; background: linear-gradient(#fff,#fff) padding-box, linear-gradient(90deg,#4b8dff 0%,#7a6cff 55%,#a35cff 100%) border-box !important; box-shadow: 0 1px 2px rgba(20,40,90,.04) !important; display: inline-flex !important; align-items: center !important; padding: 0 10px 0 20px !important; }",
-      "html[data-sx-home] #sb_form:focus-within { box-shadow: 0 8px 26px -8px rgba(94,118,255,.38) !important; }",
-      "html[data-sx-home] #sb_form_c { flex: 1 1 auto !important; min-width: 0 !important; height: 100% !important; }",
-      "html[data-sx-home] #sb_form_q { width: 100% !important; height: 100% !important; font-size: 16px !important; background: transparent !important; border: none !important; outline: none !important; }",
-      "html[data-sx-home] #search_icon { height: 44px !important; min-height: 44px !important; min-width: 96px !important; margin-left: 6px !important; padding: 0 18px !important; border-radius: 14px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex: 0 0 auto !important; background: linear-gradient(90deg,#5b9bff 0%,#9b4dff 100%) !important; color: #fff !important; font-size: 16px !important; font-weight: 600 !important; letter-spacing: .06em !important; box-shadow: 0 6px 16px -8px rgba(140,80,255,.7) !important; }",
-      "html[data-sx-home] #search_icon svg { display: none !important; }",
-      "html[data-sx-home] .mic_cont { width: 36px !important; height: 36px !important; min-height: 36px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex: 0 0 auto !important; background: transparent !important; border-radius: 50% !important; }",
-      "html[data-sx-home] .mic_cont svg { width: 20px !important; height: 20px !important; }",
-      "html[data-sx-home] .hp_focus_overlay, html[data-sx-home] .dimmer { background: transparent !important; background-image: none !important; }",
-      "html[data-sx-home] body { overflow: hidden !important; margin-top: -10vh !important; }",
-      "html[data-sx-home] .sa_as { max-height: 250px !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; }",
-      "html[data-sx-home] #sw_as { width: 100% !important; left: 0 !important; right: auto !important; margin-left: 0 !important; transform: none !important; }",
-      "html[data-sx-home] #sa_rpane { display: none !important; }",
-      "html[data-sx-home] .sa_as::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }"
-    ],
-    C: [
-      "html[data-sx-home] .page-wrap { min-height: 100vh !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; }",
-      "html[data-sx-home] #main { display: flex !important; flex-direction: column !important; align-items: center !important; width: 100% !important; max-width: 800px !important; }",
-      "html[data-sx-home] #bd_logo { margin: 0 auto 22px !important; }",
-      "html[data-sx-home] #bd_search { width: 100% !important; }",
-      "html[data-sx-home] .page-wrap { margin-top: -10vh !important; }",
-      "html[data-sx-home] body { overflow: hidden !important; }",
-      "html[data-sx-home] .search-ai__panel { max-height: 220px !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; }",
-      "html[data-sx-home] .search-ai__panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }"
-    ],
-    default: []
-  };
-  const HOME_CSS = [
-    "html[data-sx-home], html[data-sx-home] body { background: #ffffff !important; background-image: none !important; }",
-    "html[data-sx-home] .hp_body, html[data-sx-home] #hp_app, html[data-sx-home] .hp_body_ssrshell, html[data-sx-home] .hp_cont { background: #ffffff !important; background-image: none !important; }",
-    (HOME_HIDE[ENGINE] || []).map((s) => `html[data-sx-home] ${s} { display: none !important; }`).join("\n"),
-    (HOME_LAYOUT[ENGINE] || []).join("\n")
   ].join("\n");
 
   // ─────────────────────────────────────────────────────────────────────
@@ -585,10 +501,8 @@
     px(MB, ["ul.result em", ".g-card.res-list em", ".res-list em"], "color: var(--sx-accent) !important; font-style: normal !important; font-weight: 600 !important;")
   ].join("\n");
 
-  // 主页只注入精简规则，结果页整套布局 / 主题 / 移动端规则不套用到主页原生结构
-  const CSS_TEXT = IS_HOME_PAGE
-    ? HOME_CSS
-    : [HIDE_CSS, CENTER_CSS, THEME_CSS, MOBILE_CSS, RESPONSIVE_CSS, HOME_CSS].join("\n");
+  // 结果页整套布局 / 主题 / 移动端 / 响应式规则（首页已在脚本入口直接退出，不走这里）
+  const CSS_TEXT = [HIDE_CSS, CENTER_CSS, THEME_CSS, MOBILE_CSS, RESPONSIVE_CSS].join("\n");
 
   // 优先用 constructable stylesheet：它挂在 document 上，页面重建 DOM 也清不掉
   function applyStyles() {
@@ -635,7 +549,6 @@
   let theme = readTheme();
 
   function renderSwitcher() {
-    if (IS_HOME_PAGE) return;
     let button = document.getElementById("sx-theme-switch");
     if (!button) {
       button = document.createElement("button");
@@ -867,36 +780,7 @@
     window.addEventListener("popstate", scheduleRefresh);
   }
 
-  function decorateHomeButton() {
-    if (!IS_HOME_PAGE || ENGINE !== "B") return;
-    const btn = document.querySelector("#search_icon");
-    if (!btn) return;
-    const svg = btn.querySelector("svg");
-    if (svg) svg.style.display = "none";
-    if (btn.textContent.trim() !== "搜索") btn.textContent = "搜索";
-  }
-
-  function decorateHomeLogo() {
-    if (!IS_HOME_PAGE || ENGINE !== "B") return;
-    const h = document.querySelector(".logo_cont");
-    if (!h) return;
-    let span = h.querySelector(".sx-brand-name");
-    if (!span) { span = document.createElement("span"); span.className = "sx-brand-name"; h.appendChild(span); }
-    span.textContent = "必应";
-  }
-
-  // 清空首页搜索框里由原生填充的推荐关键词占位文案（只清空 placeholder，不影响输入）
-  function clearHomePlaceholder() {
-    if (!IS_HOME_PAGE || ENGINE !== "A") return;
-    const inputs = document.querySelectorAll("#chat-textarea, #kw, #ai-textarea, textarea.ci-textarea");
-    inputs.forEach((el) => {
-      if (el.getAttribute("placeholder")) el.setAttribute("placeholder", "");
-    });
-  }
-
   function refreshPageExtras() {
-    // 主页不绑定结果页事件（榜单裁剪 / 页码 / 建议面板等），仅渲染主题按钮
-    if (IS_HOME_PAGE) { clearHomePlaceholder(); decorateHomeButton(); decorateHomeLogo(); renderSwitcher(); watchBody(); return; }
     hideRelatedBoards();
     restylePager();
     if (ENGINE === "A") {
