@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.9
+// @version      1.1.10
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -192,6 +192,9 @@
     HOME_HIDE.map((s) => `html[data-sx-home] ${s} { display: none !important; }`).join("\n"),
     HOME_LAYOUT.join("\n"),
     TYPING_CSS,
+    // 主页历史下拉里的「清理历史」入口（原生已不带，由脚本贴上）
+    "html[data-sx-home] .ci-normal-sug-panel .sx-clear-his { display: block !important; text-align: right; padding: 4px 12px 8px; color: #9195a3; font-size: 12px; line-height: 18px; cursor: pointer; }",
+    "html[data-sx-home] .ci-normal-sug-panel .sx-clear-his:hover { color: #315efb; }",
     // 清理历史后先收起联想下拉；点搜索框或输入时由脚本摘掉标记，恢复原生开合
     "html[data-sx-home][data-sx-his-cleared] #ci-panel, html[data-sx-home][data-sx-his-cleared] .ci-panel-bottom, html[data-sx-home][data-sx-his-cleared] .ci-normal-sug-wrapper { display: none !important; }"
   ].join("\n");
@@ -580,6 +583,27 @@
     panel.appendChild(link);
   }
 
+  // 主页历史下拉：百度新版已经不再原生带「关闭/清理历史」入口了，
+  // 这里在历史模式（.ci-sug-his）的列表底部贴一个自己的「清理历史」
+  function mountHomeHistoryEntry() {
+    if (!homeMode) return;
+    const list = document.querySelector(".ci-normal-sug-panel.ci-sug-his .ai-bdsug");
+    if (!list) {
+      // 不是历史模式就把之前贴的摘掉，别让它跟着联想列表一起露出
+      Array.prototype.forEach.call(document.querySelectorAll(HISTORY_ENTRY_SELF_SEL), function (node) {
+        if (!node.closest(".ai-bdsug") || !node.closest(".ci-sug-his")) node.remove();
+      });
+      return;
+    }
+    if (list.querySelector(HISTORY_ENTRY_SELF_SEL)) return;
+    if (!list.querySelector("li")) return;
+    const link = document.createElement("span");
+    link.className = HISTORY_ENTRY_SELF_SEL.slice(1);
+    link.textContent = HISTORY_TEXT_NEW;
+    link.setAttribute("title", "清理搜索历史");
+    list.appendChild(link);
+  }
+
   // 主页轻提示：清理后给个反馈，避免下拉收起后看不出结果
   function showHomeToast(text) {
     if (!document.body) return;
@@ -847,13 +871,13 @@
   function watchHistoryEntry() {
     if (!document.body) return;
     bindHistoryEntry();
-    if (homeMode) renameHistoryEntry();
+    if (homeMode) { renameHistoryEntry(); mountHomeHistoryEntry(); }
     else mountResultsHistoryEntry();
     syncTypingState();
     if (document.body.getAttribute("data-sx-his-watch") === "1") return;
     document.body.setAttribute("data-sx-his-watch", "1");
     new MutationObserver(function () {
-      if (homeMode) { renameHistoryEntry(); syncTypingState(); }
+      if (homeMode) { renameHistoryEntry(); mountHomeHistoryEntry(); syncTypingState(); }
       else mountResultsHistoryEntry();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("input", syncTypingState, true);
