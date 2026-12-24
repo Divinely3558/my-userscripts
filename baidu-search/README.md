@@ -40,7 +40,7 @@
 
 ## 文件
 
-- `baidu-search_1.1.11.user.js`：版本快照（与脚本头部 `@version` 一致）
+- `baidu-search_1.1.12.user.js`：版本快照（与脚本头部 `@version` 一致）
 - `baidu-search.user.js`：对外发布副本（不带版本号，固定 Raw 链接）
 
 ## 安装
