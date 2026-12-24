@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.6
+// @version      1.1.7
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -165,7 +165,10 @@
     `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-container { box-sizing: border-box !important; }`,
     // 输入态百度把按钮行（.ci-tool）改成绝对定位塞到右侧，卡片输入区就被压成一行高，
     // 这里把它退回文档流，恢复「输入行在上、按钮行在下」的原样
-    `html[data-sx-home][${TYPING_ATTR}] .ci-tool { position: static !important; float: none !important; right: auto !important; top: auto !important; width: auto !important; }`
+    `html[data-sx-home][${TYPING_ATTR}] .ci-tool { position: relative !important; float: none !important; right: auto !important; top: auto !important; width: auto !important; }`,
+    // 输入后百度会多插一个「清空」小圆钮，它挤在按钮行里会把整簇按钮往左推、宽度变大；
+    // 这里让它脱离文档流，浮在麦克风左侧留白处，按钮簇尺寸就完全不变了
+    `html[data-sx-home][${TYPING_ATTR}] .ci-tool .tools-clear-icon { position: absolute !important; top: 50% !important; right: 76px !important; margin: 0 !important; transform: translateY(-50%) !important; }`
   ].join("\n");
   // 百度切成预检索态时会同时改好几处盒子尺寸（.s_form 被压成一行高、#lg 高度缩水、
   // 输入框变窄），单靠 CSS 猜不准，这里在还没输入前量一次主页的真实几何，输入时按原值钉住。
