@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.2
+// @version      1.1.3
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -153,8 +153,11 @@
     `html[data-sx-home][${TYPING_ATTR}] #head { position: static !important; background: transparent !important; border-bottom: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] #ent_sug { display: none !important; }`,
     `html[data-sx-home][${TYPING_ATTR}] .index-logo-src, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_aging, html[data-sx-home][${TYPING_ATTR}] #s_lg_img_new { display: none !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] #lg { display: block !important; }`,
-    `html[data-sx-home][${TYPING_ATTR}] #u, html[data-sx-home][${TYPING_ATTR}] .toindex { display: none !important; }`,
+    `html[data-sx-home][${TYPING_ATTR}] #lg { display: block !important; text-align: center !important; }`,
+    // 百度会把大 logo 图从居中（left:50% + 负外边距）改成靠左，这里强制回正
+    `html[data-sx-home][${TYPING_ATTR}] #s_lg_img { display: block !important; position: relative !important; left: 50% !important; transform: translateX(-50%) !important; margin-left: 0 !important; margin-right: 0 !important; }`,
+    // 窄窗口下百度会在右上角补一排「百度首页 / 设置 / 登录」，主页态是隐藏的，这里同步隐藏
+    `html[data-sx-home][${TYPING_ATTR}] #u, html[data-sx-home][${TYPING_ATTR}] .toindex, html[data-sx-home][${TYPING_ATTR}] #s_top_wrap, html[data-sx-home][${TYPING_ATTR}] [class*="s-top-"] { display: none !important; }`,
     // 量到的是外边尺寸，钉住时统一按 border-box 算，避免内边距把盒子撑大
     `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { box-sizing: border-box !important; }`,
     // 联想面板改成浮层：绝对定位脱离文档流，长得再高也撑不动上方的 logo 和搜索框
@@ -657,7 +660,13 @@
         }
       };
     });
-    if (Object.keys(metrics).length) homeMetrics = metrics;
+    if (Object.keys(metrics).length) {
+      // 大 logo 在 #lg 里不是顶到头的（上面还有约 94px 的留白），一起量下来
+      const lg = document.querySelector("#lg");
+      const img = document.getElementById("s_lg_img");
+      if (lg && img) metrics.logoTop = Math.round(img.getBoundingClientRect().top - lg.getBoundingClientRect().top);
+      homeMetrics = metrics;
+    }
   }
 
   function applyHomeMetrics(on) {
@@ -694,6 +703,15 @@
         if (delta !== 0) wrapper.style.setProperty("transform", "translateY(" + delta + "px)", "important");
       } else {
         wrapper.style.removeProperty("transform");
+      }
+    }
+    // 大 logo 在输入态被百度改成靠左、并丢掉上方留白，这里按输入前的位置补回
+    const logo = document.getElementById("s_lg_img");
+    if (logo) {
+      if (on && homeMetrics && typeof homeMetrics.logoTop === "number") {
+        logo.style.setProperty("top", homeMetrics.logoTop + "px", "important");
+      } else {
+        logo.style.removeProperty("top");
       }
     }
     // 浮层高度按视口剩余空间收，避免联想词多时被浏览器底边截断
@@ -756,6 +774,10 @@
       else mountResultsHistoryEntry();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("input", syncTypingState, true);
+    // 聚焦搜索框时页面还是干净的主页形态，顺手把几何量一遍（用户可能一进页面就开始打字）
+    document.addEventListener("focusin", function () {
+      if (homeMode && !document.documentElement.getAttribute(TYPING_ATTR)) captureHomeMetrics();
+    }, true);
   }
 
   // ─────────────────────────────────────────────────────────────────────
