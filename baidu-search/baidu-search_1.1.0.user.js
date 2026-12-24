@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.0.0
-// @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；仅在本地记住主题选择，不联网、不收集数据
+// @version      1.1.0
+// @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
 // @tag          样式调整
@@ -43,6 +43,9 @@
 
   // 主页判定：根路径视为主页（结果页 /s 等路径不算主页），主页走精简规则
   const IS_HOME_PAGE = /^\/(index\.(html|htm))?$/i.test(location.pathname);
+  // 百度新首页会在原地变成结果页（AI 搜索直接出结果，URL 还是 /），
+  // 所以「当前是不是主页形态」要能切换，不能只看路径
+  let homeMode = IS_HOME_PAGE;
   if (IS_HOME_PAGE && document.documentElement) {
     document.documentElement.setAttribute("data-sx-home", "1");
   }
@@ -144,7 +147,9 @@
   const HOME_CSS = [
     "html[data-sx-home], html[data-sx-home] body { background: #ffffff !important; background-image: none !important; }",
     HOME_HIDE.map((s) => `html[data-sx-home] ${s} { display: none !important; }`).join("\n"),
-    HOME_LAYOUT.join("\n")
+    HOME_LAYOUT.join("\n"),
+    // 清理历史后先收起联想下拉；点搜索框或输入时由脚本摘掉标记，恢复原生开合
+    "html[data-sx-home][data-sx-his-cleared] #ci-panel, html[data-sx-home][data-sx-his-cleared] .ci-panel-bottom, html[data-sx-home][data-sx-his-cleared] .ci-normal-sug-wrapper { display: none !important; }"
   ].join("\n");
 
   // ─────────────────────────────────────────────────────────────────────
@@ -285,17 +290,28 @@
     px(MB, ["#se-bn"], "flex: 0 0 auto !important; border: none !important; background: var(--sx-accent) !important; color: #ffffff !important; border-radius: 999px !important; height: 34px !important; min-height: 34px !important; padding: 0 14px !important;")
   ].join("\n");
 
+  // 结果页搜索结果下拉：去掉原生「反馈」入口，给脚本注入的「清理历史」让位；
+  // 清理后再靠 html 上的一次性标记收起下拉，下次点搜索框由脚本摘掉标记交还百度
+  const SUG_CSS = [
+    ".ai-bdsug-feedback-wrap { display: none !important; }",
+    ".ai-bdsug .sx-clear-his { display: block !important; text-align: right; padding: 3px 12px 7px; color: #9195a3; font-size: 12px; line-height: 18px; cursor: pointer; }",
+    ".ai-bdsug .sx-clear-his:hover { color: #315efb; }",
+    "html[data-sx-his-cleared] .ai-bdsug { display: none !important; }",
+    "html[data-sx-his-cleared] #chat-input-panel { display: none !important; }"
+  ].join("\n");
+
+  // 结果页整套规则单独抽出来：主页原地变成结果页（AI 搜索在 / 上直接出结果）时要补注入
+  const RESULTS_CSS = [HIDE_CSS, CENTER_CSS, THEME_CSS, MOBILE_CSS, RESPONSIVE_CSS, SUG_CSS].join("\n");
   // 主页只注入精简规则，结果页整套布局 / 主题 / 移动端规则不套用到主页原生结构
-  const CSS_TEXT = IS_HOME_PAGE
-    ? HOME_CSS
-    : [HIDE_CSS, CENTER_CSS, THEME_CSS, MOBILE_CSS, RESPONSIVE_CSS, HOME_CSS].join("\n");
+  const CSS_TEXT = IS_HOME_PAGE ? HOME_CSS : [RESULTS_CSS, HOME_CSS].join("\n");
 
   // 优先用 constructable stylesheet：它挂在 document 上，页面重建 DOM 也清不掉
-  function applyStyles() {
+  function applyStyles(css) {
+    const text = css || CSS_TEXT;
     if (document.adoptedStyleSheets) {
       try {
         const sheet = new CSSStyleSheet();
-        sheet.replaceSync(CSS_TEXT);
+        sheet.replaceSync(text);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         return;
       } catch (e) {
@@ -303,7 +319,7 @@
       }
     }
     const style = document.createElement("style");
-    style.textContent = CSS_TEXT;
+    style.textContent = text;
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -335,7 +351,7 @@
   let theme = readTheme();
 
   function renderSwitcher() {
-    if (IS_HOME_PAGE) return;
+    if (homeMode) return;
     let button = document.getElementById("sx-theme-switch");
     if (!button) {
       button = document.createElement("button");
@@ -475,11 +491,129 @@
 
   // 清空首页搜索框里由原生填充的推荐关键词占位文案（只清空 placeholder，不影响输入）
   function clearHomePlaceholder() {
-    if (!IS_HOME_PAGE) return;
+    if (!homeMode) return;
     const inputs = document.querySelectorAll("#chat-textarea, #kw, #ai-textarea, textarea.ci-textarea");
     inputs.forEach((el) => {
       if (el.getAttribute("placeholder")) el.setAttribute("placeholder", "");
     });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // 主页搜索历史：原生「关闭历史」点开的是设置面板（还要再去点一次「不显示」），
+  // 改成「清理历史」，点击后直接清空历史并收起下拉，不弹设置面板
+  // 未登录时百度把搜索历史存在 localStorage 的 BDSUGSTORED 里（含 q / p / t 等字段）
+  // ─────────────────────────────────────────────────────────────────────
+  const HISTORY_ENTRY_SEL = ".setup_storeSug";
+  // 结果页下拉（.ai-bdsug）没有自带的历史入口，脚本自己贴一个，复用同一套清理逻辑
+  const HISTORY_ENTRY_SELF_SEL = ".sx-clear-his";
+  const HISTORY_ENTRY_ALL_SEL = HISTORY_ENTRY_SEL + ", " + HISTORY_ENTRY_SELF_SEL;
+  const HISTORY_TEXT_NEW = "清理历史";
+  const HISTORY_STORAGE_RE = /^BDSUGSTORED/i;
+  // 清理后挂在 html 上的标记：只借 CSS 收起下拉，不碰元素 inline 样式，
+  // 免得百度自己的开合状态和 DOM 对不上；下次点搜索框 / 输入时摘掉
+  const HISTORY_CLEARED_ATTR = "data-sx-his-cleared";
+
+  // 把入口文案换成「清理历史」；面板是点开搜索框后动态渲染的，所以随 DOM 变化反复校正
+  function renameHistoryEntry() {
+    if (!homeMode) return;
+    const entries = document.querySelectorAll(HISTORY_ENTRY_SEL);
+    for (const el of entries) {
+      if (el.textContent.trim() !== HISTORY_TEXT_NEW) el.textContent = HISTORY_TEXT_NEW;
+      el.setAttribute("title", "清理搜索历史");
+    }
+  }
+
+  // 结果页：往原生下拉里贴一个「清理历史」，接替原来「反馈」的位置（右下角）
+  // 注意挂在下拉根节点上而不是 feedback-wrap 里：那个 wrap 百度会随时增删
+  function mountResultsHistoryEntry() {
+    if (homeMode || !document.querySelector) return;
+    const panel = document.querySelector(".ai-bdsug");
+    if (!panel || panel.querySelector(HISTORY_ENTRY_SELF_SEL)) return;
+    const link = document.createElement("span");
+    link.className = HISTORY_ENTRY_SELF_SEL.slice(1);
+    link.textContent = HISTORY_TEXT_NEW;
+    link.setAttribute("title", "清理搜索历史");
+    panel.appendChild(link);
+  }
+
+  // 主页轻提示：清理后给个反馈，避免下拉收起后看不出结果
+  function showHomeToast(text) {
+    if (!document.body) return;
+    let tip = document.getElementById("sx-home-toast");
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = "sx-home-toast";
+      tip.style.cssText = [
+        "position:fixed", "left:50%", "bottom:96px", "transform:translateX(-50%)",
+        "z-index:2147483647", "padding:8px 18px", "border-radius:999px",
+        "background:rgba(0,0,0,0.78)", "color:#ffffff", "font-size:13px",
+        "line-height:1.4", "pointer-events:none", "opacity:0",
+        "transition:opacity 0.18s ease"
+      ].join(";");
+      document.body.appendChild(tip);
+    }
+    tip.textContent = text;
+    tip.style.opacity = "1";
+    clearTimeout(tip.sxTimer);
+    tip.sxTimer = setTimeout(function () { tip.style.opacity = "0"; }, 1400);
+  }
+
+  // 清空搜索历史：删掉 BDSUGSTORED，挂上收起下拉的标记，再给一次轻提示
+  function clearSearchHistory() {
+    try {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && HISTORY_STORAGE_RE.test(key)) keys.push(key);
+      }
+      keys.forEach(function (key) { localStorage.removeItem(key); });
+    } catch (e) {
+      // 存储不可用时忽略，至少把下拉收起
+    }
+    const box = document.querySelector("#chat-textarea, #kw");
+    if (box) box.blur();
+    document.documentElement.setAttribute(HISTORY_CLEARED_ATTR, "1");
+    showHomeToast("已清理搜索历史");
+  }
+
+  // 再次点搜索框 / 输入时摘掉标记，把下拉交还给百度自己的开合逻辑
+  function releaseHistoryPanel(e) {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("#chat-textarea, #kw")) {
+      document.documentElement.removeAttribute(HISTORY_CLEARED_ATTR);
+    }
+  }
+
+  // 抢在百度自身的「打开设置面板」逻辑之前接管点击（捕获阶段 + 阻断冒泡）
+  function bindHistoryEntry() {
+    if (document.documentElement.getAttribute("data-sx-his-bind") === "1") return;
+    document.documentElement.setAttribute("data-sx-his-bind", "1");
+    document.addEventListener("click", function (e) {
+      const node = e.target instanceof Element ? e.target.closest(HISTORY_ENTRY_ALL_SEL) : null;
+      if (!node) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+      clearSearchHistory();
+    }, true);
+    ["mousedown", "focusin", "input", "keydown"].forEach(function (type) {
+      document.addEventListener(type, releaseHistoryPanel, true);
+    });
+  }
+
+  // 面板随点击动态插入，观察器里即时改名 / 补入口，避免「关闭历史」一闪而过
+  function watchHistoryEntry() {
+    if (!document.body) return;
+    bindHistoryEntry();
+    if (homeMode) renameHistoryEntry();
+    else mountResultsHistoryEntry();
+    if (document.body.getAttribute("data-sx-his-watch") === "1") return;
+    document.body.setAttribute("data-sx-his-watch", "1");
+    new MutationObserver(function () {
+      if (homeMode) renameHistoryEntry();
+      else mountResultsHistoryEntry();
+    }).observe(document.body, { childList: true, subtree: true });
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -504,13 +638,51 @@
     window.addEventListener("popstate", scheduleRefresh);
   }
 
+  // ─────────────────────────────────────────────────────────────────────
+  // 主页原地变结果页：百度新首页输入后直接在 / 上出结果（AI 总结 + 自然结果），
+  // 这时还挂着主页精简样式的话，#head 被撑成一屏居中、body overflow:hidden，
+  // 结果会被顶到屏幕外，看起来就是「一片空白 + 底部零散文字」，必须切回结果页样式
+  // ─────────────────────────────────────────────────────────────────────
+  function homeShowsResults() {
+    const left = document.getElementById("content_left");
+    if (left && (left.textContent || "").trim().length > 120) return true;
+    const wrapper = document.getElementById("wrapper");
+    return !!wrapper && wrapper.scrollHeight > (window.innerHeight || 600) * 1.45;
+  }
+
+  // 两种形态各注入一次，来回切换时不再重复追加样式表
+  let resultsStyled = false;
+  let homeStyled = true;
+
+  function enterResultsMode() {
+    homeMode = false;
+    document.documentElement.removeAttribute("data-sx-home");
+    document.documentElement.removeAttribute(HISTORY_CLEARED_ATTR);
+    if (!resultsStyled) { applyStyles(RESULTS_CSS); resultsStyled = true; }
+  }
+
+  function backToHomeMode() {
+    homeMode = true;
+    document.documentElement.setAttribute("data-sx-home", "1");
+    if (!homeStyled) { applyStyles(HOME_CSS); homeStyled = true; }
+    const button = document.getElementById("sx-theme-switch");
+    if (button) button.remove();
+    watchHistoryEntry();
+  }
+
   function refreshPageExtras() {
-    // 主页不绑定结果页事件（榜单裁剪 / 页码等），仅渲染主题按钮
-    if (IS_HOME_PAGE) { clearHomePlaceholder(); renderSwitcher(); watchBody(); return; }
+    if (IS_HOME_PAGE) {
+      // 主页 / 原地结果页之间来回切换时，样式和钩子都要跟着换
+      if (homeMode && homeShowsResults()) enterResultsMode();
+      else if (!homeMode && !homeShowsResults()) backToHomeMode();
+      // 仍是主页形态：不绑定结果页事件（榜单裁剪 / 页码等），只做清洗 + 主题 + 历史入口
+      if (homeMode) { clearHomePlaceholder(); watchHistoryEntry(); renderSwitcher(); watchBody(); return; }
+    }
     hideRelatedBoards();
     restylePager();
     pruneMobile();
     watchBody();
+    watchHistoryEntry();
     renderSwitcher();
   }
 
