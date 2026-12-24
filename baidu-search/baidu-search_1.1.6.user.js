@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.5
+// @version      1.1.6
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -162,16 +162,25 @@
     // 窄窗口下百度会在右上角补一排「百度首页 / 设置 / 登录」，主页态是隐藏的，这里同步隐藏
     `html[data-sx-home][${TYPING_ATTR}] #u, html[data-sx-home][${TYPING_ATTR}] .toindex, html[data-sx-home][${TYPING_ATTR}] #s_top_wrap, html[data-sx-home][${TYPING_ATTR}] [class*="s-top-"] { display: none !important; }`,
     // 量到的是外边尺寸，钉住时统一按 border-box 算，避免内边距把盒子撑大
-    `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper { box-sizing: border-box !important; }`
+    `html[data-sx-home][${TYPING_ATTR}] .s_form, html[data-sx-home][${TYPING_ATTR}] .s_form_wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-wrapper, html[data-sx-home][${TYPING_ATTR}] .ci-container { box-sizing: border-box !important; }`,
+    // 输入态百度把按钮行（.ci-tool）改成绝对定位塞到右侧，卡片输入区就被压成一行高，
+    // 这里把它退回文档流，恢复「输入行在上、按钮行在下」的原样
+    `html[data-sx-home][${TYPING_ATTR}] .ci-tool { position: static !important; float: none !important; right: auto !important; top: auto !important; width: auto !important; }`
   ].join("\n");
   // 百度切成预检索态时会同时改好几处盒子尺寸（.s_form 被压成一行高、#lg 高度缩水、
   // 输入框变窄），单靠 CSS 猜不准，这里在还没输入前量一次主页的真实几何，输入时按原值钉住。
-  // 注意：卡片（.ci-wrapper）只钉宽度，高度留给联想列表自然撑开，纵向位置靠平移补偿钉住
+  // 注意：卡片（.ci-wrapper）只钉宽度，高度留给联想列表自然撑开，纵向位置靠固定坐标钉住
   const PIN_SEL = {
     ".s_form": ["width"],
     "#lg": ["height"],
     ".s_form_wrapper": ["width"],
     ".ci-wrapper": ["width"],
+    // 输入态输入区会被压成一行高（按钮行被绝对定位），这里把输入区的高度和内边距钉回原样
+    ".ci-container": ["width", "height"],
+    ".ci-tool": ["margin"],
+    ".right-tools-wrapper": ["height"],
+    // 输入态「百度一下」按钮会被压小（内边距、高度都变），按输入前的尺寸钉回去
+    ".ci-submit-text": ["width", "height"],
     '[class*="chat-input-next-wrapper"]': ["margin"]
   };
   let homeMetrics = null;
