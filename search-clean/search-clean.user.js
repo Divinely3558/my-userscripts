@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         搜索优化
 // @namespace    jason.search.clean
-// @version      5.0.0
+// @version      5.0.1
 // @description  三个搜索引擎结果页统一卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；只在结果页生效、不处理首页，仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -172,9 +172,11 @@
   ].join("\n");
 
   const A_THEME = [
-    // 顶部搜索栏：磨砂玻璃条 + 胶囊输入框
-    px(T, ["#head"],
-      "background: var(--sx-bar) !important; -webkit-backdrop-filter: blur(16px) saturate(1.25) !important; backdrop-filter: blur(16px) saturate(1.25) !important; border-bottom: 1px solid var(--sx-border) !important; padding: 12px 0 !important;"),
+    // 顶部固定搜索栏：条高交回站点原生（约 70px），脚本只换底色与描边
+    // 早先给条加了 24px 上下内边距，条比原生高出一截，而页面只为原生高度预留了间距
+    // 滚动时结果会被条多盖住一段，看起来就像文字被切掉半行
+    px(DM, ["#head"],
+      "background: var(--sx-page-bg) !important; border-bottom: 1px solid var(--sx-border) !important; padding: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;"),
     `${T} #head .s_form { max-width: 760px !important; }`,
     px(T, ["#head input[type=\"text\"]", "#head input:not([type])", "#head .s_ipt_wr"],
       "border-radius: 999px !important; border: 1px solid var(--sx-border) !important; background: var(--sx-card) !important; color: var(--sx-text) !important; box-shadow: var(--sx-shadow) !important;"),
