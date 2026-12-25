@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.14
+// @version      1.1.15
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -346,6 +346,9 @@
   // 清理后再靠 html 上的一次性标记收起下拉，下次点搜索框由脚本摘掉标记交还百度
   const SUG_CSS = [
     ".ai-bdsug-feedback-wrap { display: none !important; }",
+    // 新版下拉底部换成了 .ci-sug-footer-root（里面只有一枚蓝色「反馈」），整块摘掉，
+    // 免得去掉文字后还留一条 19px 的空行；脚本自建的「清理历史」在列表里，不受影响
+    ".ci-sug-footer-root, .bdsug-feedback-tool-zone, .bdsug-feedback { display: none !important; }",
     ".ai-bdsug .sx-clear-his { display: block !important; text-align: right; padding: 3px 12px 7px; color: #9195a3; font-size: 12px; line-height: 18px; cursor: pointer; }",
     ".ai-bdsug .sx-clear-his:hover { color: #315efb; }",
     "html[data-sx-his-cleared] .ai-bdsug { display: none !important; }",
