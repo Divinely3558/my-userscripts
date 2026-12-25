@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.15
+// @version      1.1.16
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -579,11 +579,19 @@
   }
 
   // 结果页：往原生下拉里贴一个「清理历史」，接替原来「反馈」的位置（右下角）
-  // 注意挂在下拉根节点上而不是 feedback-wrap 里：那个 wrap 百度会随时增删
+  // 只在历史模式（.ci-sug-his，即下拉里列的是历史记录）才贴；联想建议态（.ci-sug-sug）不贴
+  // 注意挂在 .ai-bdsug 上而不是 feedback-wrap 里：那个 wrap 百度会随时增删
   function mountResultsHistoryEntry() {
     if (homeMode || !document.querySelector) return;
-    const panel = document.querySelector(".ai-bdsug");
-    if (!panel || panel.querySelector(HISTORY_ENTRY_SELF_SEL)) return;
+    const panel = document.querySelector(".ci-normal-sug-panel.ci-sug-his .ai-bdsug");
+    if (!panel || !panel.querySelector("li")) {
+      // 不是历史模式就把之前贴的摘掉，别让它跟着联想建议一起露出
+      Array.prototype.forEach.call(document.querySelectorAll(HISTORY_ENTRY_SELF_SEL), function (node) {
+        if (!node.closest(".ai-bdsug") || !node.closest(".ci-sug-his")) node.remove();
+      });
+      return;
+    }
+    if (panel.querySelector(HISTORY_ENTRY_SELF_SEL)) return;
     const link = document.createElement("span");
     link.className = HISTORY_ENTRY_SELF_SEL.slice(1);
     link.textContent = HISTORY_TEXT_NEW;
