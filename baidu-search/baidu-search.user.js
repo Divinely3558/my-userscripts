@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.16
+// @version      1.1.17
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -200,6 +200,8 @@
     // 主页历史下拉里的「清理历史」入口（原生已不带，由脚本贴上）
     "html[data-sx-home] .ci-normal-sug-panel .sx-clear-his { display: block !important; text-align: right; padding: 4px 12px 8px; color: #9195a3; font-size: 12px; line-height: 18px; cursor: pointer; }",
     "html[data-sx-home] .ci-normal-sug-panel .sx-clear-his:hover { color: #315efb; }",
+    // 历史清空后只剩面板壳，别再留一条空白窄条
+    "html[data-sx-home] .ci-normal-sug-panel.ci-sug-his[data-sx-his-empty] { display: none !important; }",
     // 清理历史后先收起联想下拉；点搜索框或输入时由脚本摘掉标记，恢复原生开合
     "html[data-sx-home][data-sx-his-cleared] #ci-panel, html[data-sx-home][data-sx-his-cleared] .ci-panel-bottom, html[data-sx-home][data-sx-his-cleared] .ci-normal-sug-wrapper { display: none !important; }"
   ].join("\n");
@@ -352,7 +354,9 @@
     ".ai-bdsug .sx-clear-his { display: block !important; text-align: right; padding: 3px 12px 7px; color: #9195a3; font-size: 12px; line-height: 18px; cursor: pointer; }",
     ".ai-bdsug .sx-clear-his:hover { color: #315efb; }",
     "html[data-sx-his-cleared] .ai-bdsug { display: none !important; }",
-    "html[data-sx-his-cleared] #chat-input-panel { display: none !important; }"
+    "html[data-sx-his-cleared] #chat-input-panel { display: none !important; }",
+    // 历史清空后只剩面板壳，别再留一条空白窄条
+    ".ci-normal-sug-panel.ci-sug-his[data-sx-his-empty] { display: none !important; }"
   ].join("\n");
 
   // 结果页整套规则单独抽出来：主页原地变成结果页（AI 搜索在 / 上直接出结果）时要补注入
@@ -583,6 +587,7 @@
   // 注意挂在 .ai-bdsug 上而不是 feedback-wrap 里：那个 wrap 百度会随时增删
   function mountResultsHistoryEntry() {
     if (homeMode || !document.querySelector) return;
+    markEmptyHistoryPanels();
     const panel = document.querySelector(".ci-normal-sug-panel.ci-sug-his .ai-bdsug");
     if (!panel || !panel.querySelector("li")) {
       // 不是历史模式就把之前贴的摘掉，别让它跟着联想建议一起露出
@@ -599,10 +604,22 @@
     panel.appendChild(link);
   }
 
+  // 历史被清空后，百度这块面板的壳还在，会留一条空白的窄条；
+  // 给「历史模式但没有记录」的面板打标记，由 CSS 整块收掉
+  const HISTORY_EMPTY_ATTR = "data-sx-his-empty";
+  function markEmptyHistoryPanels() {
+    Array.prototype.forEach.call(document.querySelectorAll(".ci-normal-sug-panel"), function (panel) {
+      const isHistory = panel.classList.contains("ci-sug-his");
+      if (isHistory && !panel.querySelector("li")) panel.setAttribute(HISTORY_EMPTY_ATTR, "1");
+      else panel.removeAttribute(HISTORY_EMPTY_ATTR);
+    });
+  }
+
   // 主页历史下拉：百度新版已经不再原生带「关闭/清理历史」入口了，
   // 这里在历史模式（.ci-sug-his）的列表底部贴一个自己的「清理历史」
   function mountHomeHistoryEntry() {
     if (!homeMode) return;
+    markEmptyHistoryPanels();
     const list = document.querySelector(".ci-normal-sug-panel.ci-sug-his .ai-bdsug");
     if (!list) {
       // 不是历史模式就把之前贴的摘掉，别让它跟着联想列表一起露出
@@ -654,6 +671,13 @@
     } catch (e) {
       // 存储不可用时忽略，至少把下拉收起
     }
+    // 百度的下拉面板是复用节点、不重建的：仅清存储，下次点开仍是那批旧 <li>，
+    // 看起来就像「点了没反应」。这里把历史列表里的节点连同脚本入口一起摘掉
+    Array.prototype.forEach.call(document.querySelectorAll(".ci-normal-sug-panel.ci-sug-his .ai-bdsug"), function (list) {
+      Array.prototype.forEach.call(list.querySelectorAll("li, " + HISTORY_ENTRY_SELF_SEL), function (node) {
+        node.remove();
+      });
+    });
     const box = document.querySelector("#chat-textarea, #kw");
     if (box) box.blur();
     document.documentElement.setAttribute(HISTORY_CLEARED_ATTR, "1");
