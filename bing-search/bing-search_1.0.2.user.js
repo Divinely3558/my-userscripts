@@ -10,7 +10,7 @@
 // @tag          移动端
 // @author       jason
 // @license      MIT
-// @icon        https://gitee.com/Portly6152/my-userscripts/raw/main/bing-search/icon.png
+// @icon         https://gitee.com/Portly6152/my-userscripts/raw/main/bing-search/icon.png
 // @homepageURL  https://gitee.com/Portly6152/my-userscripts
 // @supportURL   https://gitee.com/Portly6152/my-userscripts/issues
 // @downloadURL  https://gitee.com/Portly6152/my-userscripts/raw/main/bing-search/bing-search.user.js

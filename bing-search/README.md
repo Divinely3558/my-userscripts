@@ -43,21 +43,25 @@
 
 
 
-* `bing-search_1.0.1.user.js`：版本快照（与脚本头部 `@version` 一致）
+* `bing-search_1.0.2.user.js`：版本快照（与脚本头部 `@version` 一致）
 
 * `bing-search.user.js`：对外发布副本（不带版本号，固定 Raw 链接）
 
-* `icon.png`：脚本图标（180×180），由脚本头部 `@icon` 以固定 Raw 链接引用，不内嵌进脚本
+* `icon.png`：脚本图标（200×200），由脚本头部 `@icon` 以固定 Raw 链接引用，不内嵌进脚本
 
 ## 安装
 
+* 脚本市场一键安装：[必应搜索优化](https://scriptcat.org/zh-CN/script-show-page/9861)
 
+* 仓库 Raw：打开本目录版本文件，点「原始数据 / Raw」，管理器会接管安装
 
-1. 先装一个脚本管理器：脚本猫、Tampermonkey 或 Violentmonkey
+另外两个站点的脚本：
 
-2. 打开本目录版本文件，点「原始数据 / Raw」，管理器会接管安装
+* [百度搜索优化](https://scriptcat.org/zh-CN/script-show-page/9832)（`*.baidu.com`）
 
-3. 脚本只申请 `GM_getValue`、`GM_setValue` 两项存储权限，用途仅限记住主题选择
+* [360搜索优化](https://scriptcat.org/zh-CN/script-show-page/9839)（`*.so.com`）
+
+脚本只申请 `GM_getValue`、`GM_setValue` 两项存储权限，用途仅限记住主题选择。
 
 ## 许可
 
