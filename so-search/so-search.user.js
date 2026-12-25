@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         360搜索优化
 // @namespace    jason.search.clean
-// @version      1.0.1
+// @version      1.0.2
 // @description  360搜索结果页卡片化限宽重排，清理非自然结果、榜单位与相关搜索/为您推荐，头部磨砂玻璃条，含三套可切换主题与移动端适配；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -141,7 +141,9 @@
     ".search-ai__mode-switch",
     "#search-ai-cards-root", "#footer",
     // 联想面板里的「今日热搜」榜（历史记录部分保留）
-    ".search-ai__hot-wrapper", ".search-ai__hot-header", ".search-ai__hot-list"
+    ".search-ai__hot-wrapper", ".search-ai__hot-header", ".search-ai__hot-list",
+    // 输入框内轮播的热词提示（"360小游戏"之类），去掉后露出默认占位
+    ".search-ai__web-placeholder"
   ];
   const HOME_LAYOUT = [
     "html[data-sx-home] .page-wrap { min-height: 100vh !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; }",
@@ -254,6 +256,22 @@
       "background: color-mix(in srgb, var(--sx-accent) 12%, transparent) !important;"),
     px(T, [".ai-suggest-item-content em", ".ai-suggest-item-content b"],
       "color: var(--sx-accent) !important; font-weight: 600 !important; font-style: normal !important;"),
+
+    // 弹层底部：原生在历史模式给一枚「清空历史」、联想模式给「反馈」，两者都浮在
+    // 卡片圆角之外，也不吃主题；整块收掉，由脚本在列表底部贴「清理历史」（同百度脚本做法）
+    px(T, [".ai-suggest-footer", ".ai-panel-divider"],
+      "display: none !important;"),
+    px(T, [".ai-suggest-list .sx-clear-his", ".ai-suggest-layout .sx-clear-his"],
+      "display: block !important; text-align: right !important; padding: 0 14px 10px !important; color: var(--sx-meta) !important; font-size: 12px !important; line-height: 18px !important; cursor: pointer !important;"),
+    px(T, [".ai-suggest-list .sx-clear-his:hover"],
+      "color: var(--sx-accent) !important;"),
+    // 清理后先收起面板；下次点输入框由脚本摘掉标记，交还站点自己的开合逻辑
+    "html[data-sx-theme][data-sx-his-cleared] .ai-input-panel { display: none !important; }",
+    // 输入框没字时不展示联想推荐：有历史就只留历史条目，连历史都没有就把弹层整块收掉
+    "html[data-sx-theme][data-sx-sug-empty] .ai-suggest-layout .ai-suggest-item:not(.history-suggest) { display: none !important; }",
+    "html[data-sx-theme][data-sx-sug-empty] .ai-input-panel:not(:has(.ai-suggest-item.history-suggest)) { display: none !important; }",
+    // 输入框里那层轮播推荐词（.ai-placeholder）空态一并收掉，别在结果页继续冒热词
+    "html[data-sx-theme][data-sx-sug-empty] .ai-placeholder { display: none !important; }",
 
     // 页脚分页：原生给 #footer 铺了一层 #f5f5f5 灰底，和主题底色有色差；改成透明并与内容列同宽
     px(T, ["#footer", "#footer.new-footer"],
@@ -520,10 +538,107 @@
     window.addEventListener("popstate", scheduleRefresh);
   }
 
+  /** 主页输入框默认占位文案；站点原本用叠加层轮播热词，占位属性是空的 */
+  const HOME_PLACEHOLDER = "开始探索";
+  function syncHomePlaceholder() {
+    if (!IS_HOME_PAGE) return;
+    const ta = document.getElementById("search-ai-textarea");
+    if (ta && ta.placeholder !== HOME_PLACEHOLDER) ta.placeholder = HOME_PLACEHOLDER;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // 结果页搜索历史：原生在历史模式（输入框为空且有记录）才渲染「清空历史」，
+  // 参照百度脚本改成列表内右下角的「清理历史」，点击直接清空并收起面板。
+  // 没有历史时原生根本不渲染入口，脚本也就不贴，避免出现点了没内容的空条目。
+  // ─────────────────────────────────────────────────────────────────────
+  const HIS_DEL_NATIVE = ".ai-suggest-footer .ai-suggest-delete-all";
+  const HIS_ENTRY_SELF = ".sx-clear-his";
+  const HIS_TEXT_NEW = "清理历史";
+  const HIS_CLEARED_ATTR = "data-sx-his-cleared";
+  const SUG_EMPTY_ATTR = "data-sx-sug-empty";
+  const HISTORY_STORAGE_KEY = "sosug";
+
+  /** 输入框空 / 有字的状态挂在 html 上，CSS 据此决定弹层展示哪些条目 */
+  function syncSugState() {
+    if (IS_HOME_PAGE || !document.documentElement) return;
+    const box = document.getElementById("ai-textarea");
+    const isEmpty = !box || box.value.trim() === "";
+    if (isEmpty) document.documentElement.setAttribute(SUG_EMPTY_ATTR, "1");
+    else document.documentElement.removeAttribute(SUG_EMPTY_ATTR);
+    syncHistoryEntry(isEmpty);
+  }
+
+  /** 把入口贴在联想列表底部；只有「输入框为空 + 真有历史条目」时才贴 */
+  function syncHistoryEntry(isEmpty) {
+    if (IS_HOME_PAGE || !document.body) return;
+    const own = document.querySelector(HIS_ENTRY_SELF);
+    const list = document.querySelector(".ai-suggest-list");
+    const nativeDel = document.querySelector(HIS_DEL_NATIVE);
+    const hasHistory = !!(list && list.querySelector(".ai-suggest-item.history-suggest"));
+    if (!isEmpty || !list || !nativeDel || !hasHistory) {
+      if (own) own.remove();
+      return;
+    }
+    if (own && own.parentElement === list) return;
+    if (own) own.remove();
+    const link = document.createElement("span");
+    link.className = HIS_ENTRY_SELF.slice(1);
+    link.textContent = HIS_TEXT_NEW;
+    link.setAttribute("title", "清理搜索历史");
+    list.appendChild(link);
+  }
+
+  /** 清空历史：优先借站点的原生入口（它会清 localStorage 并刷新列表），成功后收起面板 */
+  function clearHistory(e) {
+    const link = e.target && e.target.closest && e.target.closest(HIS_ENTRY_SELF);
+    if (!link) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const nativeDel = document.querySelector(HIS_DEL_NATIVE);
+    if (nativeDel) nativeDel.click();
+    try { localStorage.removeItem(HISTORY_STORAGE_KEY); } catch (err) { /* 存储不可用时忽略 */ }
+    Array.prototype.forEach.call(document.querySelectorAll(".ai-suggest-item.history-suggest"), function (node) { node.remove(); });
+    link.remove();
+    if (document.querySelector("#ai-textarea")) document.querySelector("#ai-textarea").blur();
+    document.documentElement.setAttribute(HIS_CLEARED_ATTR, "1");
+    showSxToast("已清理搜索历史");
+  }
+
+  /** 再次点输入框 / 打字时摘掉收起标记，把弹层交还站点 */
+  function releaseClearedPanel(e) {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("#ai-textarea")) document.documentElement.removeAttribute(HIS_CLEARED_ATTR);
+  }
+
+  /** 轻提示：清理后给个反馈，避免面板收起后看不出结果 */
+  function showSxToast(text) {
+    if (!document.body) return;
+    let tip = document.getElementById("sx-toast");
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = "sx-toast";
+      tip.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:2147483647;padding:8px 18px;border-radius:999px;background:rgba(0,0,0,0.78);color:#fff;font-size:13px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity 0.18s ease;";
+      document.body.appendChild(tip);
+    }
+    tip.textContent = text;
+    tip.style.opacity = "1";
+    clearTimeout(tip.sxTimer);
+    tip.sxTimer = setTimeout(function () { tip.style.opacity = "0"; }, 1400);
+  }
+
+  document.addEventListener("click", clearHistory, true);
+  document.addEventListener("pointerdown", releaseClearedPanel, true);
+  // 输入框从有字变空（含清空、删字、切换查询）时立刻重算弹层展示
+  document.addEventListener("input", syncSugState, true);
+  document.addEventListener("focusin", syncSugState, true);
+  document.addEventListener("keyup", syncSugState, true);
+
   function refreshPageExtras() {
     // 主页不绑定结果页事件，仅渲染主题按钮
-    if (IS_HOME_PAGE) { renderSwitcher(); watchBody(); return; }
+    if (IS_HOME_PAGE) { syncHomePlaceholder(); renderSwitcher(); watchBody(); return; }
     hideRelatedBoards();
+    syncSugState();
     watchBody();
     renderSwitcher();
   }

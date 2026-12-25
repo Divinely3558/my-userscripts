@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         百度搜索优化
 // @namespace    jason.search.clean
-// @version      1.1.17
+// @version      1.1.18
 // @description  百度搜索结果页卡片化限宽重排，清理非自然结果与榜单位，含三套可切换主题与移动端适配；主页搜索历史一键清理；仅在本地记住主题选择，不联网、不收集数据
 // @tag          搜索
 // @tag          界面美化
@@ -84,7 +84,9 @@
     '#content_left > div:has(a[href*="pd=video"])',
     '#content_left > div:has(a[href*="goods_tab"])',
     '#content_left > div:has([class*="price-symbol_"])',
-    "#se-common-footer", "#ftCon", "#footer", "#result_logo"
+    "#se-common-footer", "#ftCon", "#footer", "#result_logo",
+    // 空的结果壳（整块没有一个字、也没有图）由脚本打标记后收掉
+    ".result-molecule[data-sx-empty]", ".c-container[data-sx-empty]"
   ];
   const HIDE_CSS = HIDE_SELECTORS.map((s) => `${s} { display: none !important; }`).join("\n");
 
@@ -144,7 +146,10 @@
     "html[data-sx-home] body { overflow: hidden !important; }",
     "html[data-sx-home] { overflow: hidden !important; }",
     "html[data-sx-home] #chat-input-panel { max-height: 250px !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important; }",
-    "html[data-sx-home] #chat-input-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }"
+    "html[data-sx-home] #chat-input-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }",
+    // 占位提示句样式：用主题的提示色，别和正文同色
+    "html[data-sx-home] #chat-textarea::placeholder { color: #8b919d !important; opacity: 1 !important; font-weight: 400 !important; }",
+    "html[data-sx-home] textarea.ci-textarea::placeholder { color: #8b919d !important; opacity: 1 !important; font-weight: 400 !important; }"
   ];
   // 一输入字，百度就把首页切成「预检索」态：#head 变 fixed 顶栏、大 logo 换成小图、
   // 页面上飘出一句「请按回车键发起检索」。这组规则只在这个状态生效，把栏位退回文档流、
@@ -549,11 +554,13 @@
   }
 
   // 清空首页搜索框里由原生填充的推荐关键词占位文案（只清空 placeholder，不影响输入）
-  function clearHomePlaceholder() {
+  // 主页搜索框的默认提示句：百度原生会在空输入框里轮播热搜词，这里统一钉成「百度一下」
+  const HOME_PLACEHOLDER = "百度一下";
+  function applyHomePlaceholder() {
     if (!homeMode) return;
     const inputs = document.querySelectorAll("#chat-textarea, #kw, #ai-textarea, textarea.ci-textarea");
     inputs.forEach((el) => {
-      if (el.getAttribute("placeholder")) el.setAttribute("placeholder", "");
+      if (el.getAttribute("placeholder") !== HOME_PLACEHOLDER) el.setAttribute("placeholder", HOME_PLACEHOLDER);
     });
   }
 
@@ -982,6 +989,21 @@
     watchHistoryEntry();
   }
 
+  // 百度偶尔会留一个空的结果壳（外层 .result-molecule 里只有一段空白），
+  // 卡片化之后就成了页面上一个空白圆角框；这里给空壳打标记，由 CSS 收掉
+  const EMPTY_CARD_ATTR = "data-sx-empty";
+  function pruneEmptyCards() {
+    if (homeMode || !document.body) return;
+    const cards = document.body.querySelectorAll(".result-molecule, .c-container");
+    for (const card of cards) {
+      if (card.id === "pagination" || card.querySelector("#page")) continue;
+      const hasText = !!(card.innerText || "").replace(/\s+/g, "");
+      const hasMedia = !!card.querySelector("img, video, canvas, svg, iframe");
+      if (hasText || hasMedia) card.removeAttribute(EMPTY_CARD_ATTR);
+      else card.setAttribute(EMPTY_CARD_ATTR, "1");
+    }
+  }
+
   function refreshPageExtras() {
     killLogoHotMap();
     if (IS_HOME_PAGE) {
@@ -989,9 +1011,10 @@
       if (homeMode && homeShowsResults()) enterResultsMode();
       else if (!homeMode && !homeShowsResults()) backToHomeMode();
       // 仍是主页形态：不绑定结果页事件（榜单裁剪 / 页码等），只做清洗 + 主题 + 历史入口
-      if (homeMode) { clearHomePlaceholder(); watchHistoryEntry(); renderSwitcher(); watchBody(); return; }
+      if (homeMode) { applyHomePlaceholder(); watchHistoryEntry(); renderSwitcher(); watchBody(); return; }
     }
     hideRelatedBoards();
+    pruneEmptyCards();
     restylePager();
     pruneMobile();
     watchBody();
